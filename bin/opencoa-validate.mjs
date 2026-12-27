@@ -1,23 +1,50 @@
 #!/usr/bin/env node
 /**
- * OpenCOA v1.0.0 validator — zero-dependency CLI.
+ * OpenCOA v1.0 validator — zero-dependency CLI.
  * Usage: node bin/opencoa-validate.mjs <document.json> [--json] [--quiet]
  * Exit codes: 0 = PASS, 1 = WARN, 2 = FAIL, 3 = usage or read error.
+ *
+ * v1.0.1 patch: left-censored results (< LOQ) are encoded as null with a qualifier, the
+ * maximum non-excluded daily exposure E = LOQ x serving is compared with the AP-M05
+ * benchmarks, and the accreditation scope of the laboratory is a declared field.
+ * Logic parity with actaprobata.org/specs/ap-m05 and the browser validator on
+ * /standards/opencoa.
  */
 import { readFileSync } from 'node:fs';
 
 const METALS = ['lead', 'cadmium', 'mercury', 'arsenic'];
 const LOQ_THRESHOLD_MG_KG = 0.5;
+const EXPOSURE_BENCHMARKS = {
+  lead: [
+    { label: 'California Proposition 65 MADL', value: 0.5 },
+    { label: 'USP <2232> permitted daily exposure', value: 5 },
+  ],
+  cadmium: [{ label: 'USP <2232> permitted daily exposure', value: 5 }],
+  mercury: [{ label: 'USP <2232> permitted daily exposure (total mercury)', value: 15 }],
+  arsenic: [{ label: 'USP <2232> permitted daily exposure (inorganic arsenic)', value: 15 }],
+};
 const LABELS = {
   syntax: 'JSON syntax',
   required: 'Required fields present',
   scope: 'Scope covers the finished product',
   assay: 'At least one measured assay',
   loq: 'LOQ declared for the four metals',
+  censored: 'Left-censored results encoded as null with a qualifier',
+  exposure: 'Daily exposure at the LOQ against the AP-M05 benchmarks',
+  accreditation: 'Accreditation scope covers the matrix and the method',
   sha256: 'SHA-256 format',
 };
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function servingMassG(data) {
+  const product = isObject(data?.product) ? data.product : {};
+  if (typeof product.daily_serving_mass_g === 'number' && product.daily_serving_mass_g > 0) {
+    return product.daily_serving_mass_g;
+  }
+  if (typeof product.serving_size_g === 'number' && product.serving_size_g > 0) return product.serving_size_g;
+  return null;
+}
 
 function validate(data) {
   const checks = [];
@@ -72,6 +99,7 @@ function validate(data) {
   }
 
   const contaminants = isObject(data.contaminants) ? data.contaminants : {};
+  const mass = servingMassG(data);
   const loqIssues = [];
   for (const metal of METALS) {
     const entry = contaminants[metal];
@@ -81,20 +109,111 @@ function validate(data) {
     }
     if (typeof entry.loq !== 'number' || !(entry.loq > 0)) {
       loqIssues.push(`${metal}: loq missing`);
-      continue;
-    }
-    const unit = String(entry.unit ?? '').toLowerCase();
-    if (entry.below_loq === true && (unit === 'mg/kg' || unit === 'ppm') && entry.loq >= LOQ_THRESHOLD_MG_KG) {
-      loqIssues.push(`${metal}: below_loq true with loq ${entry.loq} ${entry.unit}`);
     }
   }
+  if (mass === null) {
+    for (const metal of METALS) {
+      const entry = contaminants[metal];
+      if (!isObject(entry)) continue;
+      const unit = String(entry.unit ?? '').toLowerCase();
+      if (entry.below_loq === true && (unit === 'mg/kg' || unit === 'ppm') && typeof entry.loq === 'number' && entry.loq >= LOQ_THRESHOLD_MG_KG) {
+        loqIssues.push(`${metal}: below_loq true with loq ${entry.loq} ${entry.unit}`);
+      }
+    }
+  }
+  const loqPrefix =
+    mass === null
+      ? 'Daily serving mass absent (product.daily_serving_mass_g or product.serving_size_g): generic LOQ >= 0.5 mg/kg heuristic applied, the AP-M05 exposure E = LOQ x serving is not computed. '
+      : '';
   add(
     'loq',
     loqIssues.length ? 'WARN' : 'PASS',
     loqIssues.length
-      ? `${loqIssues.join('; ')}.`
-      : 'LOQ values are declared for lead, cadmium, mercury and arsenic; no below-LOQ entry sits at or above 0.5 mg/kg.',
+      ? `${loqPrefix}${loqIssues.join('; ')}.`
+      : mass === null
+        ? `${loqPrefix}LOQ values are declared for lead, cadmium, mercury and arsenic; no below-LOQ entry sits at or above 0.5 mg/kg.`
+        : 'LOQ values are declared for lead, cadmium, mercury and arsenic; the exposure ceiling is computed per metal on the declared serving mass.',
   );
+
+  const censoredIssues = [];
+  for (const metal of METALS) {
+    const entry = contaminants[metal];
+    if (!isObject(entry)) continue;
+    const below = entry.below_loq === true || entry.qualifier === '<LOQ';
+    if (below && typeof entry.value === 'number' && entry.value === 0) {
+      censoredIssues.push(
+        `${metal}: Left-censored result (< LOQ) should be encoded as null with qualifier '<LOQ' rather than numeric zero, because '< LOQ' does not prove zero concentration.`,
+      );
+    }
+    if (below && entry.value !== null && entry.qualifier === undefined) {
+      censoredIssues.push(`${metal}: below_loq is true without an explicit qualifier; declare qualifier '<LOQ'.`);
+    }
+    if (!below && (entry.value === null || entry.value === undefined)) {
+      censoredIssues.push(`${metal}: value is null while below_loq is not true; a null value is a censored result.`);
+    }
+  }
+  add(
+    'censored',
+    censoredIssues.length ? 'WARN' : 'PASS',
+    censoredIssues.length
+      ? `${censoredIssues.join(' ')}`
+      : 'No censored metal result is encoded as numeric zero; censored results use null with qualifier "<LOQ".',
+  );
+
+  if (mass === null) {
+    add(
+      'exposure',
+      'WARN',
+      'Daily serving mass absent: E = LOQ x serving cannot be computed; the generic LOQ >= 0.5 mg/kg heuristic is applied instead (see the loq rule).',
+    );
+  } else {
+    const parts = [];
+    const exceeded = [];
+    for (const metal of METALS) {
+      const entry = contaminants[metal];
+      if (!isObject(entry)) continue;
+      const unit = String(entry.unit ?? '').toLowerCase();
+      const comparable = unit === 'mg/kg' || unit === 'ppm';
+      const censored = entry.below_loq === true || entry.value === null || entry.value === undefined;
+      if (!censored || !comparable || typeof entry.loq !== 'number' || !(entry.loq > 0)) continue;
+      const benchmarks = EXPOSURE_BENCHMARKS[metal];
+      const strictest = benchmarks.reduce((worst, item) => (item.value < worst.value ? item : worst), benchmarks[0]);
+      const exposure = entry.loq * mass;
+      const text = `${metal}: ${exposure} µg/day (LOQ ${entry.loq} ${entry.unit} x ${mass} g/day) against ${strictest.value} µg/day ${strictest.label}`;
+      parts.push(text);
+      if (exposure > strictest.value) exceeded.push(text);
+    }
+    if (parts.length === 0) {
+      add(
+        'exposure',
+        'PASS',
+        `No left-censored metal result requires an exposure ceiling at the declared serving mass of ${mass} g/day.`,
+      );
+    } else if (exceeded.length > 0) {
+      add(
+        'exposure',
+        'WARN',
+        `Maximum non-excluded exposure exceeds the benchmark: ${exceeded.join('; ')}. The LOQ, not the result, carries the finding (AP-M05).`,
+      );
+    } else {
+      add('exposure', 'PASS', `Maximum non-excluded exposure E = LOQ x serving: ${parts.join('; ')}.`);
+    }
+  }
+
+  const scopeUrl = laboratory.accreditation_scope_url;
+  if (laboratory.matrix_method_in_scope === true && typeof scopeUrl === 'string' && scopeUrl.trim() !== '') {
+    add(
+      'accreditation',
+      'PASS',
+      'matrix_method_in_scope is true and accreditation_scope_url is provided.',
+    );
+  } else {
+    add(
+      'accreditation',
+      'WARN',
+      "An ISO/IEC 17025 certificate number alone does not prove that this matrix and this method fall inside the laboratory's accreditation scope; declare matrix_method_in_scope and accreditation_scope_url so the scope can be checked.",
+    );
+  }
 
   const source = isObject(data.source_integrity) ? data.source_integrity : {};
   const sha = source.pdf_sha256;
@@ -153,7 +272,7 @@ if (asJson) {
 } else if (!quiet) {
   console.log(`OpenCOA v1.0.0 validation — ${target}`);
   for (const check of result.checks) {
-    console.log(`${check.status.padEnd(5)}  ${check.id.padEnd(9)} ${check.detail}`);
+    console.log(`${check.status.padEnd(5)}  ${check.id.padEnd(13)} ${check.detail}`);
   }
   console.log(`Overall: ${result.overall}`);
 }

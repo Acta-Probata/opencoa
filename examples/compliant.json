@@ -17,7 +17,9 @@
     "accreditation_body": "INAB",
     "iso_17025_certificate_number": "EX-0000-25",
     "report_reference": "EXLAB-2026-0412",
-    "analysis_date": "2026-12-01"
+    "analysis_date": "2026-12-01",
+    "accreditation_scope_url": "https://example-accreditation.example/scope/EX-0000-25",
+    "matrix_method_in_scope": true
   },
   "assays": [
     {
@@ -46,6 +48,7 @@
   "contaminants": {
     "lead": {
       "value": 0.02,
+      "qualifier": "=",
       "unit": "mg/kg",
       "loq": 0.01,
       "below_loq": false,
@@ -53,7 +56,8 @@
       "speciation_performed": false
     },
     "cadmium": {
-      "value": 0.0,
+      "value": null,
+      "qualifier": "<LOQ",
       "unit": "mg/kg",
       "loq": 0.01,
       "below_loq": true,
@@ -61,7 +65,8 @@
       "speciation_performed": false
     },
     "mercury": {
-      "value": 0.0,
+      "value": null,
+      "qualifier": "<LOQ",
       "unit": "mg/kg",
       "loq": 0.005,
       "below_loq": true,
@@ -69,7 +74,8 @@
       "speciation_performed": false
     },
     "arsenic": {
-      "value": 0.0,
+      "value": null,
+      "qualifier": "<LOQ",
       "unit": "mg/kg",
       "loq": 0.02,
       "below_loq": true,

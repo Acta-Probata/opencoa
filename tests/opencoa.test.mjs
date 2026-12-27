@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -13,7 +13,7 @@ test('CLI: compliant example exits with code 0 and reports PASS', () => {
   const result = run(['examples/compliant.json']);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Overall: PASS/);
-  for (const rule of ['syntax', 'required', 'scope', 'assay', 'loq', 'sha256']) {
+  for (const rule of ['syntax', 'required', 'scope', 'assay', 'loq', 'censored', 'exposure', 'accreditation', 'sha256']) {
     assert.match(result.stdout, new RegExp(rule));
   }
 });
@@ -25,8 +25,11 @@ test('CLI: non-compliant example exits with code 2 and reports FAIL and WARN', (
   assert.match(result.stdout, /FAIL\s+required/);
   assert.match(result.stdout, /WARN\s+scope/);
   assert.match(result.stdout, /WARN\s+assay/);
-  assert.match(result.stdout, /WARN\s+loq/);
+  assert.match(result.stdout, /WARN\s+censored/);
+  assert.match(result.stdout, /WARN\s+exposure/);
+  assert.match(result.stdout, /WARN\s+accreditation/);
   assert.match(result.stdout, /FAIL\s+sha256/);
+  assert.match(result.stdout, /rather than numeric zero/);
 });
 
 test('CLI: --json outputs a parseable report', () => {
@@ -34,7 +37,7 @@ test('CLI: --json outputs a parseable report', () => {
   assert.equal(result.status, 0);
   const report = JSON.parse(result.stdout);
   assert.equal(report.overall, 'PASS');
-  assert.equal(report.checks.length, 6);
+  assert.equal(report.checks.length, 9);
 });
 
 test('CLI: missing file exits with code 3', () => {
@@ -78,4 +81,47 @@ test('SPECIFICATION.md: version, canonical URL and field parity markers', () => 
   assert.match(text, /schema_version/);
   assert.match(text, /iso_17025_certificate_number/);
   assert.match(text, /pdf_sha256/);
+});
+
+test('CLI: left-censored result encoded as numeric zero raises the explicit WARN', () => {
+  const doc = JSON.parse(readFileSync(`${ROOT}examples/compliant.json`, 'utf8'));
+  doc.contaminants.lead.value = 0;
+  doc.contaminants.lead.below_loq = true;
+  doc.contaminants.lead.qualifier = '<LOQ';
+  const path = `${ROOT}examples/.tmp-censored.json`;
+  // write to the OS temp directory through a data URL is not available here: use a local temp file
+  writeFileSync(path, JSON.stringify(doc));
+  const report = JSON.parse(spawnSync(process.execPath, [CLI, path, '--json'], { encoding: 'utf8' }).stdout);
+  rmSync(path);
+  const censored = report.checks.find((check) => check.id === 'censored');
+  assert.equal(censored.status, 'WARN');
+  assert.match(censored.detail, /does not prove zero concentration/);
+});
+
+test('CLI: exposure at the LOQ is computed as LOQ x serving and compared with AP-M05', () => {
+  const doc = JSON.parse(readFileSync(`${ROOT}examples/compliant.json`, 'utf8'));
+  doc.product.serving_size_g = 12;
+  doc.contaminants.lead = { value: null, qualifier: '<LOQ', unit: 'mg/kg', loq: 0.5, below_loq: true, method: 'ICP-MS' };
+  const path = `${ROOT}examples/.tmp-exposure.json`;
+  writeFileSync(path, JSON.stringify(doc));
+  const report = JSON.parse(spawnSync(process.execPath, [CLI, path, '--json'], { encoding: 'utf8' }).stdout);
+  rmSync(path);
+  const exposure = report.checks.find((check) => check.id === 'exposure');
+  assert.equal(exposure.status, 'WARN');
+  assert.match(exposure.detail, /lead: 6 µg\/day \(LOQ 0.5 mg\/kg x 12 g\/day\)/);
+  assert.match(exposure.detail, /0.5 µg\/day California Proposition 65 MADL/);
+});
+
+test('CLI: a null value without below_loq is flagged, and the heuristic applies only without a serving mass', () => {
+  const doc = JSON.parse(readFileSync(`${ROOT}examples/compliant.json`, 'utf8'));
+  delete doc.product.serving_size_g;
+  doc.contaminants.cadmium = { value: 0, qualifier: '<LOQ', unit: 'mg/kg', loq: 0.5, below_loq: true, method: 'ICP-MS' };
+  const path = `${ROOT}examples/.tmp-heuristic.json`;
+  writeFileSync(path, JSON.stringify(doc));
+  const report = JSON.parse(spawnSync(process.execPath, [CLI, path, '--json'], { encoding: 'utf8' }).stdout);
+  rmSync(path);
+  const loq = report.checks.find((check) => check.id === 'loq');
+  assert.equal(loq.status, 'WARN');
+  assert.match(loq.detail, /Daily serving mass absent/);
+  assert.match(loq.detail, /cadmium: below_loq true with loq 0.5 mg\/kg/);
 });

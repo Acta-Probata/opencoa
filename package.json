@@ -1,8 +1,13 @@
 {
   "name": "@acta-probata/opencoa",
-  "version": "1.0.0",
-  "description": "OpenCOA v1.0.0 — Open JSON Schema and verification standard for dietary supplement certificates of analysis.",
+  "version": "1.0.1",
+  "description": "OpenCOA v1.0 certificate-of-analysis schema and deterministic validator (validator errata 1.0.1): nine rules, JSON Schema Draft 2020-12, left-censored LOQ encoding.",
   "license": "CC-BY-4.0",
+  "author": {
+    "name": "Acta Probata",
+    "email": "editorial@actaprobata.org",
+    "url": "https://actaprobata.org/"
+  },
   "type": "module",
   "bin": {
     "opencoa-validate": "bin/opencoa-validate.mjs"
@@ -16,21 +21,34 @@
     "CITATION.cff",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "validate:compliant": "node bin/opencoa-validate.mjs examples/compliant.json",
     "validate:non-compliant": "node bin/opencoa-validate.mjs examples/non-compliant.json",
     "test": "node --test tests/*.test.mjs"
   },
   "keywords": [
-    "opencoa",
+    "certificate",
     "certificate-of-analysis",
     "dietary-supplements",
+    "forensic-documentation",
+    "forensics",
     "json-schema",
-    "forensic-documentation"
+    "opencoa",
+    "schema",
+    "validator"
   ],
   "homepage": "https://actaprobata.org/standards/opencoa/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/acta-probata/opencoa"
+    "url": "https://github.com/Acta-Probata/opencoa"
+  },
+  "bugs": {
+    "url": "https://github.com/Acta-Probata/opencoa/issues"
   }
 }

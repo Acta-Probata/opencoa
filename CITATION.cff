@@ -10,6 +10,11 @@ authors:
 license: CC-BY-4.0
 url: "https://actaprobata.org/standards/opencoa"
 repository-code: "https://github.com/acta-probata/opencoa"
+doi: 10.5281/zenodo.25690121
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25690120
+    description: "Concept DOI representing all versions of OpenCOA"
 keywords:
   - opencoa
   - certificate of analysis

@@ -2,6 +2,8 @@
 
 **Open JSON Schema and verification standard for dietary supplement certificates of analysis.**
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25690121.svg)](https://doi.org/10.5281/zenodo.25690121)
+
 | Field | Value |
 | --- | --- |
 | Standard | OpenCOA |
@@ -50,6 +52,16 @@ standard.
 A document conforms to OpenCOA v1.0.0 when it validates against `schemas/opencoa-v1.0.schema.json` and
 passes the six normative rules of `SPECIFICATION.md`; a validation report uses three factual statuses:
 `PASS`, `WARN`, `FAIL`.
+
+## Citation
+
+| Identifier | Value |
+| --- | --- |
+| Version DOI (v1.0.0) | 10.5281/zenodo.25690121 — https://doi.org/10.5281/zenodo.25690121 |
+| Concept DOI (all versions) | 10.5281/zenodo.25690120 — https://doi.org/10.5281/zenodo.25690120 |
+| Zenodo archive | https://zenodo.org/records/25690121 |
+
+Machine-readable citation metadata is in `CITATION.cff` (Citation File Format 1.2.0).
 
 ## Funding
 

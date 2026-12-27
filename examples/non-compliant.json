@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "document_id": "EX-COA-2026-0002",
+  "issued_at": "2026-12-10T09:00:00Z",
+  "scope": "raw_material",
+  "product": {
+    "name": "Example Raw Ingredient",
+    "brand": "Example Brand",
+    "batch_number": "EX-RM-2026-0002",
+    "serving_size_g": 12.0
+  },
+  "laboratory": {
+    "name": "Example Analytical Laboratory",
+    "country": "Ireland",
+    "accreditation_body": "INAB",
+    "report_reference": "EXLAB-2026-0413",
+    "analysis_date": "2026-12-01"
+  },
+  "assays": [
+    {
+      "analyte": "Example dry extract",
+      "method": "By input",
+      "label_claim": 500,
+      "measured_value": 500,
+      "loq": 1,
+      "unit": "mg/serving",
+      "by_input_only": true,
+      "status": "WARN"
+    }
+  ],
+  "contaminants": {
+    "lead": { "value": 0, "unit": "mg/kg", "loq": 0.5, "below_loq": true, "method": "ICP-MS" },
+    "cadmium": { "value": 0, "unit": "mg/kg", "loq": 0.5, "below_loq": true, "method": "ICP-MS" },
+    "mercury": { "value": 0, "unit": "mg/kg", "loq": 0.5, "below_loq": true, "method": "ICP-MS" },
+    "arsenic": { "value": 0, "unit": "mg/kg", "loq": 0.5, "below_loq": true, "method": "ICP-MS" }
+  },
+  "microbiology": {
+    "tamc_cfu_g": 1000,
+    "tymc_cfu_g": 100,
+    "e_coli": "absent in 1 g",
+    "salmonella": "absent in 10 g",
+    "staphylococcus_aureus": "absent in 1 g",
+    "method": "Ph. Eur. 2.6.12"
+  },
+  "source_integrity": {
+    "pdf_sha256": "abc123",
+    "redactions_disclosed": true,
+    "redaction_notes": "Supplier name withheld."
+  }
+}
